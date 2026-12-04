@@ -75,3 +75,72 @@ def solve(givens):
         return False
 
     return tuple(board) if fill() else None
+
+
+# Поля с единственным решением. Ноль обозначает пустую клетку.
+PUZZLES = {
+    "Лёгкий": (
+        "000428950"
+        "060007482"
+        "824900070"
+        "070004100"
+        "000150237"
+        "901003008"
+        "600790823"
+        "030540019"
+        "000030060"
+    ),
+    "Средний": (
+        "095640070"
+        "000020050"
+        "200900004"
+        "002003046"
+        "070510039"
+        "080764001"
+        "020000090"
+        "800206005"
+        "530000207"
+    ),
+    "Сложный": (
+        "080970200"
+        "006030084"
+        "200000076"
+        "861700000"
+        "300061000"
+        "000042000"
+        "400000000"
+        "027000000"
+        "600007413"
+    ),
+}
+DIFFICULTIES = tuple(PUZZLES)
+
+
+@dataclass(frozen=True)
+class Puzzle:
+    givens: tuple[int, ...]
+    solution: tuple[int, ...]
+
+
+def new_puzzle(difficulty, rng=None):
+    """Создать вариант поля перестановкой цифр и симметриями квадрата."""
+    rng = rng if rng is not None else Random()
+    template = PUZZLES[difficulty]
+    digits = [0, *rng.sample(range(1, SIZE + 1), SIZE)]
+    rows = list(range(SIZE))
+    columns = list(range(SIZE))
+    if rng.choice((False, True)):
+        rows.reverse()
+    if rng.choice((False, True)):
+        columns.reverse()
+    transpose = rng.choice((False, True))
+
+    givens = tuple(
+        digits[int(template[column * SIZE + row if transpose else row * SIZE + column])]
+        for row in rows
+        for column in columns
+    )
+    solution = solve(givens)
+    if solution is None:
+        raise ValueError("Исходное поле судоку не имеет решения")
+    return Puzzle(givens, solution)
