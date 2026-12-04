@@ -26,6 +26,7 @@ class SudokuApp:
         self.selected = 0
         self.started_at = time.monotonic()
         self.finished_after = None
+        self.errors = frozenset()
         self.board_bounds = (0, 0, 0)
         self.message = tk.StringVar(value=INITIAL_MESSAGE)
         self.timer = tk.StringVar(value="00:00")
@@ -128,11 +129,15 @@ class SudokuApp:
         actions = tk.Frame(sidebar, bg=CARD)
         actions.pack(fill="x")
         actions.columnconfigure((0, 1), weight=1)
-        self._button(actions, "Стереть", self.erase).grid(row=0, column=0, columnspan=2, sticky="ew")
+        self._button(actions, "Стереть", self.erase).grid(row=0, column=0, sticky="ew", padx=(0, 2))
+        self._button(actions, "Проверить", self.check, primary=True).grid(
+            row=0, column=1, sticky="ew", padx=(2, 0)
+        )
 
     def start(self, difficulty=None):
         self.difficulty = difficulty or self.difficulty
         self.game = Game(new_puzzle(self.difficulty))
+        self.errors = frozenset()
         self.selected = next(index for index, value in enumerate(self.game.values) if not value)
         self.started_at = time.monotonic()
         self.finished_after = None
@@ -156,7 +161,19 @@ class SudokuApp:
         if self.finished_after is None and self.game.clear(self.selected):
             self._after_change()
 
+    def check(self):
+        result = self.game.check()
+        self.errors = result.incorrect | result.conflicts
+        if self.game.is_complete():
+            self.message.set("Судоку решено!")
+        elif result.incorrect:
+            self.message.set(f"Неверных цифр: {len(result.incorrect)}. Проверьте выделенные клетки.")
+        else:
+            self.message.set(f"Ошибок пока нет. Осталось клеток: {result.empty}.")
+        self._draw_board()
+
     def _after_change(self):
+        self.errors = frozenset()
         if self.game.is_complete():
             self.finished_after = time.monotonic() - self.started_at
             self.message.set("Судоку решено!")
@@ -224,6 +241,8 @@ class SudokuApp:
                 fill = "#dfede5"
             if index == self.selected:
                 fill = "#99cdb7"
+            if index in self.errors:
+                fill = "#f4bdb8" if index == self.selected else "#fbe1dd"
             self.board.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="")
             if digit:
                 given = bool(self.game.puzzle.givens[index])
