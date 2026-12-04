@@ -144,3 +144,26 @@ def new_puzzle(difficulty, rng=None):
     if solution is None:
         raise ValueError("Исходное поле судоку не имеет решения")
     return Puzzle(givens, solution)
+
+
+class Game:
+    def __init__(self, puzzle):
+        self.puzzle = puzzle
+        self.values = list(puzzle.givens)
+
+    def is_editable(self, index):
+        return 0 <= index < len(self.values) and not self.puzzle.givens[index]
+
+    def set_value(self, index, value):
+        if not self.is_editable(index) or type(value) is not int or not 0 <= value <= SIZE:
+            return False
+        if self.values[index] == value:
+            return False
+        self.values[index] = value
+        return True
+
+    def clear(self, index):
+        return self.set_value(index, 0)
+
+    def is_complete(self):
+        return tuple(self.values) == self.puzzle.solution
