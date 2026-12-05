@@ -64,3 +64,14 @@ git push -u origin t12_1
 ~~~sh
 git log --graph --oneline --decorate practice-1
 ~~~
+
+
+## Практика 2. Игра
+
+Судоку на Python с графическим интерфейсом Tkinter. Для запуска нужен Python 3.10 или новее с Tkinter.
+
+~~~powershell
+python app.py
+~~~
+
+Логика игры находится в sudoku.py, окно и клавиатурное управление — в app.py. Клетку можно выбрать мышью или стрелками. Для ввода используйте цифры 1–9, для очистки — Delete.
