@@ -145,15 +145,14 @@ class SudokuApp:
             row=1, column=1, sticky="ew", padx=(2, 0), pady=(4, 0)
         )
 
+        self._button(actions, "Начать заново", self.restart).grid(
+            row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0)
+        )
+
     def start(self, difficulty=None):
         self.difficulty = difficulty or self.difficulty
         self.game = Game(new_puzzle(self.difficulty))
-        self.selected = next(index for index, value in enumerate(self.game.values) if not value)
-        self.started_at = time.monotonic()
-        self.finished_after = None
-        self.message.set(INITIAL_MESSAGE)
-        self.timer.set("00:00")
-        self.notes_mode.set(False)
+        self._reset_board()
         for level, button in self.level_buttons.items():
             active = level == self.difficulty
             button.configure(
@@ -162,6 +161,18 @@ class SudokuApp:
                 activebackground=ACCENT_HOVER if active else SOFT_HOVER,
                 activeforeground=CARD if active else INK,
             )
+
+    def restart(self):
+        self.game.restart()
+        self._reset_board()
+
+    def _reset_board(self):
+        self.selected = next(index for index, value in enumerate(self.game.values) if not value)
+        self.started_at = time.monotonic()
+        self.finished_after = None
+        self.message.set(INITIAL_MESSAGE)
+        self.timer.set("00:00")
+        self.notes_mode.set(False)
         self._refresh()
 
     def enter(self, digit):

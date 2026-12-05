@@ -149,7 +149,10 @@ def new_puzzle(difficulty, rng=None):
 class Game:
     def __init__(self, puzzle):
         self.puzzle = puzzle
-        self.values = list(puzzle.givens)
+        self.restart()
+
+    def restart(self):
+        self.values = list(self.puzzle.givens)
         self.notes = [frozenset()] * len(self.values)
         self._history = []
 
