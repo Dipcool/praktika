@@ -1,5 +1,6 @@
 """Настольная игра в судоку на Tkinter."""
 
+import sys
 import time
 import tkinter as tk
 
@@ -262,9 +263,16 @@ class SudokuApp:
 
 
 def main():
+    smoke_test = sys.argv[1:] == ["--smoke-test"]
     root = tk.Tk()
+    if smoke_test:
+        root.withdraw()
     SudokuApp(root)
-    root.mainloop()
+    if smoke_test:
+        root.update_idletasks()
+        root.destroy()
+    else:
+        root.mainloop()
 
 
 if __name__ == "__main__":
