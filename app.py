@@ -30,6 +30,7 @@ class SudokuApp:
         self.message = tk.StringVar(value=INITIAL_MESSAGE)
         self.timer = tk.StringVar(value="00:00")
         self.remaining = tk.StringVar()
+        self.notes_mode = tk.BooleanVar(value=False)
         self.level_buttons = {}
 
         root.title("Судоку")
@@ -128,7 +129,13 @@ class SudokuApp:
         actions = tk.Frame(sidebar, bg=CARD)
         actions.pack(fill="x")
         actions.columnconfigure((0, 1), weight=1)
-        self._button(actions, "Стереть", self.erase).grid(row=0, column=0, columnspan=2, sticky="ew")
+        self._button(actions, "Стереть", self.erase).grid(row=0, column=0, sticky="ew", padx=(0, 2))
+        self.notes_button = tk.Checkbutton(
+            actions, text="Заметки", variable=self.notes_mode, indicatoron=False,
+            bg=SOFT, fg=INK, selectcolor="#b9ddca", activebackground=SOFT_HOVER,
+            relief="flat", bd=0, padx=9, pady=6, font=(TITLE_FONT, 10), cursor="hand2",
+        )
+        self.notes_button.grid(row=0, column=1, sticky="ew", padx=(2, 0))
 
     def start(self, difficulty=None):
         self.difficulty = difficulty or self.difficulty
@@ -138,6 +145,7 @@ class SudokuApp:
         self.finished_after = None
         self.message.set(INITIAL_MESSAGE)
         self.timer.set("00:00")
+        self.notes_mode.set(False)
         for level, button in self.level_buttons.items():
             active = level == self.difficulty
             button.configure(
@@ -149,7 +157,13 @@ class SudokuApp:
         self._refresh()
 
     def enter(self, digit):
-        if self.finished_after is None and self.game.set_value(self.selected, digit):
+        if self.finished_after is not None:
+            return
+        if self.notes_mode.get():
+            changed = self.game.toggle_note(self.selected, digit)
+        else:
+            changed = self.game.set_value(self.selected, digit)
+        if changed:
             self._after_change()
 
     def erase(self):
@@ -215,6 +229,7 @@ class SudokuApp:
         self.board_bounds = (left, top, cell)
         self.board.delete("all")
         digit_size = max(12, int(cell * 0.46))
+        note_size = max(7, int(cell * 0.18))
 
         for index, digit in enumerate(self.game.values):
             row, column = divmod(index, SIZE)
@@ -232,6 +247,15 @@ class SudokuApp:
                     fill=INK if given else ACCENT,
                     font=(TITLE_FONT if given else FONT, digit_size),
                 )
+
+            else:
+                for note in self.game.notes[index]:
+                    note_row, note_column = divmod(note - 1, BOX_SIZE)
+                    self.board.create_text(
+                        x + (note_column + 0.5) * cell / BOX_SIZE,
+                        y + (note_row + 0.5) * cell / BOX_SIZE,
+                        text=note, fill=MUTED, font=(FONT, note_size),
+                    )
 
         for index in range(SIZE + 1):
             offset = index * cell

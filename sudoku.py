@@ -150,6 +150,7 @@ class Game:
     def __init__(self, puzzle):
         self.puzzle = puzzle
         self.values = list(puzzle.givens)
+        self.notes = [frozenset()] * len(self.values)
 
     def is_editable(self, index):
         return 0 <= index < len(self.values) and not self.puzzle.givens[index]
@@ -157,13 +158,24 @@ class Game:
     def set_value(self, index, value):
         if not self.is_editable(index) or type(value) is not int or not 0 <= value <= SIZE:
             return False
-        if self.values[index] == value:
-            return False
-        self.values[index] = value
-        return True
+        return self._change_cell(index, value, frozenset())
 
     def clear(self, index):
         return self.set_value(index, 0)
+
+    def toggle_note(self, index, digit):
+        if not self.is_editable(index) or self.values[index]:
+            return False
+        if type(digit) is not int or digit not in DIGITS:
+            return False
+        return self._change_cell(index, 0, self.notes[index] ^ {digit})
+
+    def _change_cell(self, index, value, notes):
+        if (self.values[index], self.notes[index]) == (value, notes):
+            return False
+        self.values[index] = value
+        self.notes[index] = notes
+        return True
 
     def is_complete(self):
         return tuple(self.values) == self.puzzle.solution
