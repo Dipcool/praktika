@@ -21,6 +21,7 @@ INITIAL_MESSAGE = "Заполните пустые клетки цифрами �
 class SudokuApp:
     def __init__(self, root):
         self.root = root
+        self.windowing_system = root.tk.call("tk", "windowingsystem")
         self.game = None
         self.difficulty = DIFFICULTIES[0]
         self.selected = 0
@@ -31,6 +32,7 @@ class SudokuApp:
         self.message = tk.StringVar(value=INITIAL_MESSAGE)
         self.timer = tk.StringVar(value="00:00")
         self.remaining = tk.StringVar()
+        self.notes_mode = tk.BooleanVar(value=False)
         self.level_buttons = {}
 
         root.title("Судоку")
@@ -60,7 +62,7 @@ class SudokuApp:
         self._label(page, textvariable=self.message, color=INK, size=11).grid(
             row=2, column=0, sticky="w"
         )
-        self._label(page, text="Стрелки — выбор клетки  ·  1–9 — ввод  ·  Del — стереть").grid(
+        self._label(page, text="Стрелки — выбор клетки  ·  1–9 — ввод  ·  Del — стереть  ·  Ctrl+Z — отменить").grid(
             row=3, column=0, sticky="w", pady=(4, 0)
         )
 
@@ -102,7 +104,6 @@ class SudokuApp:
     def _build_sidebar(self, content):
         sidebar = tk.Frame(content, bg=CARD, padx=17, pady=15)
         sidebar.grid(row=0, column=1, sticky="ne")
-        sidebar.columnconfigure(0, weight=1)
 
         self._label(sidebar, text="Сложность", size=12, bold=True, color=INK).pack(anchor="w")
         levels = tk.Frame(sidebar, bg=CARD)
@@ -131,18 +132,28 @@ class SudokuApp:
         actions.columnconfigure((0, 1), weight=1)
         self._button(actions, "Стереть", self.erase).grid(row=0, column=0, sticky="ew", padx=(0, 2))
         self._button(actions, "Проверить", self.check, primary=True).grid(
-            row=0, column=1, sticky="ew", padx=(2, 0)
+            row=2, column=0, sticky="ew", padx=(0, 2), pady=(4, 0)
+        )
+        notes_button = tk.Checkbutton(
+            actions, text="Заметки", variable=self.notes_mode, indicatoron=False,
+            bg=SOFT, fg=INK, selectcolor="#b9ddca", activebackground=SOFT_HOVER,
+            relief="flat", bd=0, padx=9, pady=6, font=(TITLE_FONT, 10), cursor="hand2",
+        )
+        notes_button.grid(row=0, column=1, sticky="ew", padx=(2, 0))
+        self._button(actions, "Отменить", self.undo).grid(
+            row=1, column=0, sticky="ew", padx=(0, 2), pady=(4, 0)
+        )
+        self._button(actions, "Подсказка", self.hint).grid(
+            row=1, column=1, sticky="ew", padx=(2, 0), pady=(4, 0)
+        )
+        self._button(actions, "Начать заново", self.restart).grid(
+            row=2, column=1, sticky="ew", padx=(2, 0), pady=(4, 0)
         )
 
     def start(self, difficulty=None):
         self.difficulty = difficulty or self.difficulty
         self.game = Game(new_puzzle(self.difficulty))
-        self.errors = frozenset()
-        self.selected = next(index for index, value in enumerate(self.game.values) if not value)
-        self.started_at = time.monotonic()
-        self.finished_after = None
-        self.message.set(INITIAL_MESSAGE)
-        self.timer.set("00:00")
+        self._reset_board()
         for level, button in self.level_buttons.items():
             active = level == self.difficulty
             button.configure(
@@ -151,10 +162,29 @@ class SudokuApp:
                 activebackground=ACCENT_HOVER if active else SOFT_HOVER,
                 activeforeground=CARD if active else INK,
             )
+
+    def restart(self):
+        self.game.restart()
+        self._reset_board()
+
+    def _reset_board(self):
+        self.errors = frozenset()
+        self.selected = next(index for index, value in enumerate(self.game.values) if not value)
+        self.started_at = time.monotonic()
+        self.finished_after = None
+        self.message.set(INITIAL_MESSAGE)
+        self.timer.set("00:00")
+        self.notes_mode.set(False)
         self._refresh()
 
     def enter(self, digit):
-        if self.finished_after is None and self.game.set_value(self.selected, digit):
+        if self.finished_after is not None:
+            return
+        if self.notes_mode.get():
+            changed = self.game.toggle_note(self.selected, digit)
+        else:
+            changed = self.game.set_value(self.selected, digit)
+        if changed:
             self._after_change()
 
     def erase(self):
@@ -171,6 +201,25 @@ class SudokuApp:
         else:
             self.message.set(f"Ошибок пока нет. Осталось клеток: {result.empty}.")
         self._draw_board()
+
+    def hint(self):
+        if self.finished_after is not None:
+            return
+        index = self.game.hint(self.selected)
+        if index is not None:
+            self.selected = index
+            self._after_change()
+            if self.finished_after is None:
+                row, column = divmod(index, SIZE)
+                self.message.set(f"Подсказка заполнена: строка {row + 1}, столбец {column + 1}.")
+
+    def undo(self):
+        if self.finished_after is not None:
+            return
+        index = self.game.undo()
+        if index is not None:
+            self.selected = index
+            self._after_change()
 
     def _after_change(self):
         self.errors = frozenset()
@@ -205,7 +254,13 @@ class SudokuApp:
 
     def _on_key(self, event):
         directions = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}
-        if event.keysym in directions:
+        undo_key = event.keysym.lower() in {"z", "cyrillic_ya"}
+        if self.windowing_system == "win32":
+            undo_key = undo_key or event.keycode == ord("Z")
+
+        if event.state & 0x0004 and undo_key:
+            self.undo()
+        elif event.keysym in directions:
             row, column = divmod(self.selected, SIZE)
             dr, dc = directions[event.keysym]
             row = min(max(row + dr, 0), SIZE - 1)
@@ -232,6 +287,7 @@ class SudokuApp:
         self.board_bounds = (left, top, cell)
         self.board.delete("all")
         digit_size = max(12, int(cell * 0.46))
+        note_size = max(7, int(cell * 0.18))
 
         for index, digit in enumerate(self.game.values):
             row, column = divmod(index, SIZE)
@@ -251,6 +307,15 @@ class SudokuApp:
                     fill=INK if given else ACCENT,
                     font=(TITLE_FONT if given else FONT, digit_size),
                 )
+
+            else:
+                for note in self.game.notes[index]:
+                    note_row, note_column = divmod(note - 1, BOX_SIZE)
+                    self.board.create_text(
+                        x + (note_column + 0.5) * cell / BOX_SIZE,
+                        y + (note_row + 0.5) * cell / BOX_SIZE,
+                        text=note, fill=MUTED, font=(FONT, note_size),
+                    )
 
         for index in range(SIZE + 1):
             offset = index * cell

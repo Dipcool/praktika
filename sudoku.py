@@ -156,7 +156,12 @@ class CheckResult:
 class Game:
     def __init__(self, puzzle):
         self.puzzle = puzzle
-        self.values = list(puzzle.givens)
+        self.restart()
+
+    def restart(self):
+        self.values = list(self.puzzle.givens)
+        self.notes = [frozenset()] * len(self.values)
+        self._history = []
 
     def is_editable(self, index):
         return 0 <= index < len(self.values) and not self.puzzle.givens[index]
@@ -164,13 +169,48 @@ class Game:
     def set_value(self, index, value):
         if not self.is_editable(index) or type(value) is not int or not 0 <= value <= SIZE:
             return False
-        if self.values[index] == value:
-            return False
-        self.values[index] = value
-        return True
+        return self._change_cell(index, value, frozenset())
 
     def clear(self, index):
         return self.set_value(index, 0)
+
+    def toggle_note(self, index, digit):
+        if not self.is_editable(index) or self.values[index]:
+            return False
+        if type(digit) is not int or digit not in DIGITS:
+            return False
+        return self._change_cell(index, 0, self.notes[index] ^ {digit})
+
+    def _change_cell(self, index, value, notes):
+        if (self.values[index], self.notes[index]) == (value, notes):
+            return False
+        self._history.append((index, self.values[index], self.notes[index]))
+        self.values[index] = value
+        self.notes[index] = notes
+        return True
+
+    def hint(self, index):
+        if self.is_editable(index) and self.values[index] != self.puzzle.solution[index]:
+            target = index
+        else:
+            target = next((cell for cell, value in enumerate(self.values) if not value), None)
+            if target is None:
+                target = next(
+                    (cell for cell, (value, solution) in enumerate(zip(self.values, self.puzzle.solution))
+                     if value != solution),
+                    None,
+                )
+        if target is not None:
+            self.set_value(target, self.puzzle.solution[target])
+        return target
+
+    def undo(self):
+        if not self._history:
+            return None
+        index, value, notes = self._history.pop()
+        self.values[index] = value
+        self.notes[index] = notes
+        return index
 
     def check(self):
         incorrect = frozenset(
