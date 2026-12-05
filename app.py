@@ -65,6 +65,7 @@ class SudokuApp:
         )
 
         root.bind("<KeyPress>", self._on_key)
+        root.bind("<Control-z>", lambda _event: self.undo())
         self.start()
         self._tick()
 
@@ -136,6 +137,9 @@ class SudokuApp:
             relief="flat", bd=0, padx=9, pady=6, font=(TITLE_FONT, 10), cursor="hand2",
         )
         self.notes_button.grid(row=0, column=1, sticky="ew", padx=(2, 0))
+        self._button(actions, "Отменить", self.undo).grid(
+            row=1, column=0, sticky="ew", padx=(0, 2), pady=(4, 0)
+        )
 
     def start(self, difficulty=None):
         self.difficulty = difficulty or self.difficulty
@@ -168,6 +172,14 @@ class SudokuApp:
 
     def erase(self):
         if self.finished_after is None and self.game.clear(self.selected):
+            self._after_change()
+
+    def undo(self):
+        if self.finished_after is not None:
+            return
+        index = self.game.undo()
+        if index is not None:
+            self.selected = index
             self._after_change()
 
     def _after_change(self):

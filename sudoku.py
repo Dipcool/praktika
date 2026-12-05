@@ -151,6 +151,7 @@ class Game:
         self.puzzle = puzzle
         self.values = list(puzzle.givens)
         self.notes = [frozenset()] * len(self.values)
+        self._history = []
 
     def is_editable(self, index):
         return 0 <= index < len(self.values) and not self.puzzle.givens[index]
@@ -173,9 +174,18 @@ class Game:
     def _change_cell(self, index, value, notes):
         if (self.values[index], self.notes[index]) == (value, notes):
             return False
+        self._history.append((index, self.values[index], self.notes[index]))
         self.values[index] = value
         self.notes[index] = notes
         return True
+
+    def undo(self):
+        if not self._history:
+            return None
+        index, value, notes = self._history.pop()
+        self.values[index] = value
+        self.notes[index] = notes
+        return index
 
     def is_complete(self):
         return tuple(self.values) == self.puzzle.solution
