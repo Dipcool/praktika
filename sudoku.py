@@ -146,6 +146,13 @@ def new_puzzle(difficulty, rng=None):
     return Puzzle(givens, solution)
 
 
+@dataclass(frozen=True)
+class CheckResult:
+    empty: int
+    incorrect: frozenset[int]
+    conflicts: frozenset[int]
+
+
 class Game:
     def __init__(self, puzzle):
         self.puzzle = puzzle
@@ -204,6 +211,13 @@ class Game:
         self.values[index] = value
         self.notes[index] = notes
         return index
+
+    def check(self):
+        incorrect = frozenset(
+            index for index, (digit, solution) in enumerate(zip(self.values, self.puzzle.solution))
+            if digit and digit != solution
+        )
+        return CheckResult(self.values.count(0), incorrect, conflicting_cells(self.values))
 
     def is_complete(self):
         return tuple(self.values) == self.puzzle.solution

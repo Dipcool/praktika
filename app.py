@@ -26,6 +26,7 @@ class SudokuApp:
         self.selected = 0
         self.started_at = time.monotonic()
         self.finished_after = None
+        self.errors = frozenset()
         self.board_bounds = (0, 0, 0)
         self.message = tk.StringVar(value=INITIAL_MESSAGE)
         self.timer = tk.StringVar(value="00:00")
@@ -60,7 +61,7 @@ class SudokuApp:
         self._label(page, textvariable=self.message, color=INK, size=11).grid(
             row=2, column=0, sticky="w"
         )
-        self._label(page, text="Стрелки — выбор клетки  ·  1–9 — ввод  ·  Del — стереть").grid(
+        self._label(page, text="Стрелки — выбор клетки  ·  1–9 — ввод  ·  Del — стереть  ·  Ctrl+Z — отменить").grid(
             row=3, column=0, sticky="w", pady=(4, 0)
         )
 
@@ -103,7 +104,6 @@ class SudokuApp:
     def _build_sidebar(self, content):
         sidebar = tk.Frame(content, bg=CARD, padx=17, pady=15)
         sidebar.grid(row=0, column=1, sticky="ne")
-        sidebar.columnconfigure(0, weight=1)
 
         self._label(sidebar, text="Сложность", size=12, bold=True, color=INK).pack(anchor="w")
         levels = tk.Frame(sidebar, bg=CARD)
@@ -131,22 +131,23 @@ class SudokuApp:
         actions.pack(fill="x")
         actions.columnconfigure((0, 1), weight=1)
         self._button(actions, "Стереть", self.erase).grid(row=0, column=0, sticky="ew", padx=(0, 2))
-        self.notes_button = tk.Checkbutton(
+        self._button(actions, "Проверить", self.check, primary=True).grid(
+            row=2, column=0, sticky="ew", padx=(0, 2), pady=(4, 0)
+        )
+        notes_button = tk.Checkbutton(
             actions, text="Заметки", variable=self.notes_mode, indicatoron=False,
             bg=SOFT, fg=INK, selectcolor="#b9ddca", activebackground=SOFT_HOVER,
             relief="flat", bd=0, padx=9, pady=6, font=(TITLE_FONT, 10), cursor="hand2",
         )
-        self.notes_button.grid(row=0, column=1, sticky="ew", padx=(2, 0))
+        notes_button.grid(row=0, column=1, sticky="ew", padx=(2, 0))
         self._button(actions, "Отменить", self.undo).grid(
             row=1, column=0, sticky="ew", padx=(0, 2), pady=(4, 0)
         )
-
         self._button(actions, "Подсказка", self.hint).grid(
             row=1, column=1, sticky="ew", padx=(2, 0), pady=(4, 0)
         )
-
         self._button(actions, "Начать заново", self.restart).grid(
-            row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0)
+            row=2, column=1, sticky="ew", padx=(2, 0), pady=(4, 0)
         )
 
     def start(self, difficulty=None):
@@ -167,6 +168,7 @@ class SudokuApp:
         self._reset_board()
 
     def _reset_board(self):
+        self.errors = frozenset()
         self.selected = next(index for index, value in enumerate(self.game.values) if not value)
         self.started_at = time.monotonic()
         self.finished_after = None
@@ -189,6 +191,17 @@ class SudokuApp:
         if self.finished_after is None and self.game.clear(self.selected):
             self._after_change()
 
+    def check(self):
+        result = self.game.check()
+        self.errors = result.incorrect | result.conflicts
+        if self.game.is_complete():
+            self.message.set("Судоку решено!")
+        elif result.incorrect:
+            self.message.set(f"Неверных цифр: {len(result.incorrect)}. Проверьте выделенные клетки.")
+        else:
+            self.message.set(f"Ошибок пока нет. Осталось клеток: {result.empty}.")
+        self._draw_board()
+
     def hint(self):
         if self.finished_after is not None:
             return
@@ -209,6 +222,7 @@ class SudokuApp:
             self._after_change()
 
     def _after_change(self):
+        self.errors = frozenset()
         if self.game.is_complete():
             self.finished_after = time.monotonic() - self.started_at
             self.message.set("Судоку решено!")
@@ -277,6 +291,8 @@ class SudokuApp:
                 fill = "#dfede5"
             if index == self.selected:
                 fill = "#99cdb7"
+            if index in self.errors:
+                fill = "#f4bdb8" if index == self.selected else "#fbe1dd"
             self.board.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="")
             if digit:
                 given = bool(self.game.puzzle.givens[index])
