@@ -179,6 +179,21 @@ class Game:
         self.notes[index] = notes
         return True
 
+    def hint(self, index):
+        if self.is_editable(index) and self.values[index] != self.puzzle.solution[index]:
+            target = index
+        else:
+            target = next((cell for cell, value in enumerate(self.values) if not value), None)
+            if target is None:
+                target = next(
+                    (cell for cell, (value, solution) in enumerate(zip(self.values, self.puzzle.solution))
+                     if value != solution),
+                    None,
+                )
+        if target is not None:
+            self.set_value(target, self.puzzle.solution[target])
+        return target
+
     def undo(self):
         if not self._history:
             return None

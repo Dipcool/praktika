@@ -141,6 +141,10 @@ class SudokuApp:
             row=1, column=0, sticky="ew", padx=(0, 2), pady=(4, 0)
         )
 
+        self._button(actions, "Подсказка", self.hint).grid(
+            row=1, column=1, sticky="ew", padx=(2, 0), pady=(4, 0)
+        )
+
     def start(self, difficulty=None):
         self.difficulty = difficulty or self.difficulty
         self.game = Game(new_puzzle(self.difficulty))
@@ -173,6 +177,17 @@ class SudokuApp:
     def erase(self):
         if self.finished_after is None and self.game.clear(self.selected):
             self._after_change()
+
+    def hint(self):
+        if self.finished_after is not None:
+            return
+        index = self.game.hint(self.selected)
+        if index is not None:
+            self.selected = index
+            self._after_change()
+            if self.finished_after is None:
+                row, column = divmod(index, SIZE)
+                self.message.set(f"Подсказка заполнена: строка {row + 1}, столбец {column + 1}.")
 
     def undo(self):
         if self.finished_after is not None:
