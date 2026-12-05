@@ -1,0 +1,252 @@
+"""Настольная игра в судоку на Tkinter."""
+
+import time
+import tkinter as tk
+
+from sudoku import BOX_SIZE, DIFFICULTIES, PEERS, SIZE, Game, new_puzzle
+
+PAGE = "#edf2ec"
+CARD = "#ffffff"
+INK = "#192f2b"
+MUTED = "#506a64"
+ACCENT = "#255d50"
+ACCENT_HOVER = "#1b4b40"
+SOFT = "#eaf3ee"
+SOFT_HOVER = "#d9ebe2"
+FONT = "Segoe UI"
+TITLE_FONT = "Segoe UI Semibold"
+INITIAL_MESSAGE = "Заполните пустые клетки цифрами от 1 до 9."
+
+
+class SudokuApp:
+    def __init__(self, root):
+        self.root = root
+        self.game = None
+        self.difficulty = DIFFICULTIES[0]
+        self.selected = 0
+        self.started_at = time.monotonic()
+        self.finished_after = None
+        self.board_bounds = (0, 0, 0)
+        self.message = tk.StringVar(value=INITIAL_MESSAGE)
+        self.timer = tk.StringVar(value="00:00")
+        self.remaining = tk.StringVar()
+        self.level_buttons = {}
+
+        root.title("Судоку")
+        root.geometry("1000x720")
+        root.minsize(860, 630)
+        root.configure(bg=PAGE)
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(0, weight=1)
+
+        page = tk.Frame(root, bg=PAGE)
+        page.grid(row=0, column=0, sticky="nsew", padx=32, pady=(22, 20))
+        page.columnconfigure(0, weight=1)
+        page.rowconfigure(1, weight=1)
+        self._build_header(page)
+
+        content = tk.Frame(page, bg=PAGE)
+        content.grid(row=1, column=0, sticky="nsew", pady=(16, 12))
+        content.columnconfigure(0, weight=1)
+        content.rowconfigure(0, weight=1)
+
+        self.board = tk.Canvas(content, bg=PAGE, highlightthickness=0)
+        self.board.grid(row=0, column=0, sticky="nsew", padx=(0, 22))
+        self.board.bind("<Configure>", self._draw_board)
+        self.board.bind("<Button-1>", self._on_click)
+        self._build_sidebar(content)
+
+        self._label(page, textvariable=self.message, color=INK, size=11).grid(
+            row=2, column=0, sticky="w"
+        )
+        self._label(page, text="Стрелки — выбор клетки  ·  1–9 — ввод  ·  Del — стереть").grid(
+            row=3, column=0, sticky="w", pady=(4, 0)
+        )
+
+        root.bind("<KeyPress>", self._on_key)
+        self.start()
+        self._tick()
+
+    def _label(self, parent, *, color=MUTED, size=10, bold=False, **kwargs):
+        return tk.Label(
+            parent, bg=parent.cget("bg"), fg=color,
+            font=(TITLE_FONT if bold else FONT, size), **kwargs,
+        )
+
+    def _button(self, parent, text, command, *, primary=False):
+        background, active = (ACCENT, ACCENT_HOVER) if primary else (SOFT, SOFT_HOVER)
+        foreground = CARD if primary else INK
+        return tk.Button(
+            parent, text=text, command=command, bg=background, fg=foreground,
+            activebackground=active, activeforeground=foreground,
+            relief="flat", bd=0, padx=9, pady=6,
+            font=(TITLE_FONT, 10), cursor="hand2",
+        )
+
+    def _build_header(self, page):
+        header = tk.Frame(page, bg=PAGE)
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+        self._label(header, text="Судоку", size=30, bold=True, color=INK).grid(
+            row=0, column=0, sticky="w"
+        )
+        self._label(
+            header, text="Заполните каждую строку, столбец и блок 3×3 без повторов.",
+        ).grid(row=1, column=0, sticky="w")
+        clock = tk.Frame(header, bg=CARD, padx=16, pady=5)
+        clock.grid(row=0, column=1, rowspan=2, sticky="e")
+        self._label(clock, text="Время").pack()
+        self._label(clock, textvariable=self.timer, size=16, bold=True, color=INK).pack()
+
+    def _build_sidebar(self, content):
+        sidebar = tk.Frame(content, bg=CARD, padx=17, pady=15)
+        sidebar.grid(row=0, column=1, sticky="ne")
+        sidebar.columnconfigure(0, weight=1)
+
+        self._label(sidebar, text="Сложность", size=12, bold=True, color=INK).pack(anchor="w")
+        levels = tk.Frame(sidebar, bg=CARD)
+        levels.pack(fill="x", pady=(6, 9))
+        for column, level in enumerate(DIFFICULTIES):
+            button = self._button(levels, level, lambda selected=level: self.start(selected))
+            button.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 4, 0))
+            levels.columnconfigure(column, weight=1)
+            self.level_buttons[level] = button
+
+        self._button(sidebar, "Новая игра", self.start, primary=True).pack(fill="x")
+        self._label(sidebar, textvariable=self.remaining).pack(anchor="w", pady=(10, 15))
+        self._label(sidebar, text="Цифры", size=12, bold=True, color=INK).pack(anchor="w")
+
+        keypad = tk.Frame(sidebar, bg=CARD)
+        keypad.pack(fill="x", pady=(6, 7))
+        for digit in range(1, SIZE + 1):
+            row, column = divmod(digit - 1, BOX_SIZE)
+            self._button(keypad, str(digit), lambda value=digit: self.enter(value)).grid(
+                row=row, column=column, sticky="ew", padx=2, pady=2
+            )
+            keypad.columnconfigure(column, weight=1)
+
+        actions = tk.Frame(sidebar, bg=CARD)
+        actions.pack(fill="x")
+        actions.columnconfigure((0, 1), weight=1)
+        self._button(actions, "Стереть", self.erase).grid(row=0, column=0, columnspan=2, sticky="ew")
+
+    def start(self, difficulty=None):
+        self.difficulty = difficulty or self.difficulty
+        self.game = Game(new_puzzle(self.difficulty))
+        self.selected = next(index for index, value in enumerate(self.game.values) if not value)
+        self.started_at = time.monotonic()
+        self.finished_after = None
+        self.message.set(INITIAL_MESSAGE)
+        self.timer.set("00:00")
+        for level, button in self.level_buttons.items():
+            active = level == self.difficulty
+            button.configure(
+                bg=ACCENT if active else SOFT,
+                fg=CARD if active else INK,
+                activebackground=ACCENT_HOVER if active else SOFT_HOVER,
+                activeforeground=CARD if active else INK,
+            )
+        self._refresh()
+
+    def enter(self, digit):
+        if self.finished_after is None and self.game.set_value(self.selected, digit):
+            self._after_change()
+
+    def erase(self):
+        if self.finished_after is None and self.game.clear(self.selected):
+            self._after_change()
+
+    def _after_change(self):
+        if self.game.is_complete():
+            self.finished_after = time.monotonic() - self.started_at
+            self.message.set("Судоку решено!")
+        else:
+            self.message.set(INITIAL_MESSAGE)
+        self._refresh()
+
+    def _refresh(self):
+        self.remaining.set(f"Пустых клеток: {self.game.values.count(0)}")
+        self._draw_board()
+
+    def _tick(self):
+        elapsed = self.finished_after
+        if elapsed is None:
+            elapsed = time.monotonic() - self.started_at
+        minutes, seconds = divmod(int(elapsed), 60)
+        self.timer.set(f"{minutes:02}:{seconds:02}")
+        self.root.after(250, self._tick)
+
+    def _on_click(self, event):
+        left, top, cell = self.board_bounds
+        if not cell:
+            return
+        row, column = (event.y - top) // cell, (event.x - left) // cell
+        if 0 <= row < SIZE and 0 <= column < SIZE:
+            self.selected = row * SIZE + column
+            self.board.focus_set()
+            self._draw_board()
+
+    def _on_key(self, event):
+        directions = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}
+        if event.keysym in directions:
+            row, column = divmod(self.selected, SIZE)
+            dr, dc = directions[event.keysym]
+            row = min(max(row + dr, 0), SIZE - 1)
+            column = min(max(column + dc, 0), SIZE - 1)
+            self.selected = row * SIZE + column
+            self._draw_board()
+        elif event.char and event.char in "123456789":
+            self.enter(int(event.char))
+        elif event.keysym in {"BackSpace", "Delete", "KP_Delete"}:
+            self.erase()
+        else:
+            return None
+        return "break"
+
+    def _draw_board(self, _event=None):
+        if self.game is None:
+            return
+        width, height = self.board.winfo_width(), self.board.winfo_height()
+        cell = (min(width, height) - 6) // SIZE
+        if cell <= 0:
+            return
+        side = cell * SIZE
+        left, top = (width - side) // 2, (height - side) // 2
+        self.board_bounds = (left, top, cell)
+        self.board.delete("all")
+        digit_size = max(12, int(cell * 0.46))
+
+        for index, digit in enumerate(self.game.values):
+            row, column = divmod(index, SIZE)
+            x, y = left + column * cell, top + row * cell
+            fill = CARD if (row // BOX_SIZE + column // BOX_SIZE) % 2 else "#f4f8f4"
+            if index in PEERS[self.selected]:
+                fill = "#dfede5"
+            if index == self.selected:
+                fill = "#99cdb7"
+            self.board.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="")
+            if digit:
+                given = bool(self.game.puzzle.givens[index])
+                self.board.create_text(
+                    x + cell / 2, y + cell / 2, text=digit,
+                    fill=INK if given else ACCENT,
+                    font=(TITLE_FONT if given else FONT, digit_size),
+                )
+
+        for index in range(SIZE + 1):
+            offset = index * cell
+            strong = index % BOX_SIZE == 0
+            fill = "#34564d" if strong else "#aec4ba"
+            line_width = 3 if strong else 1
+            self.board.create_line(left, top + offset, left + side, top + offset, fill=fill, width=line_width)
+            self.board.create_line(left + offset, top, left + offset, top + side, fill=fill, width=line_width)
+
+
+def main():
+    root = tk.Tk()
+    SudokuApp(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
