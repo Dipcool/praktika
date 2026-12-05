@@ -21,6 +21,7 @@ INITIAL_MESSAGE = "Заполните пустые клетки цифрами �
 class SudokuApp:
     def __init__(self, root):
         self.root = root
+        self.windowing_system = root.tk.call("tk", "windowingsystem")
         self.game = None
         self.difficulty = DIFFICULTIES[0]
         self.selected = 0
@@ -66,7 +67,6 @@ class SudokuApp:
         )
 
         root.bind("<KeyPress>", self._on_key)
-        root.bind("<Control-z>", lambda _event: self.undo())
         self.start()
         self._tick()
 
@@ -254,7 +254,13 @@ class SudokuApp:
 
     def _on_key(self, event):
         directions = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}
-        if event.keysym in directions:
+        undo_key = event.keysym.lower() in {"z", "cyrillic_ya"}
+        if self.windowing_system == "win32":
+            undo_key = undo_key or event.keycode == ord("Z")
+
+        if event.state & 0x0004 and undo_key:
+            self.undo()
+        elif event.keysym in directions:
             row, column = divmod(self.selected, SIZE)
             dr, dc = directions[event.keysym]
             row = min(max(row + dr, 0), SIZE - 1)
